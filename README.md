@@ -2,6 +2,8 @@
 
 在 LOL-v1 Eval15 配对测试集（15 对低光/正常光图片，600×400）上，对比原始输入、Gamma 校正基线与 Zero-DCE 官方预训练模型的 PSNR / SSIM，并测量 CPU 推理耗时。所有数字均为本仓库脚本实测，未做任何修饰。
 
+![低光输入 / Gamma 0.4 / Zero-DCE / 正常光参考对比](results/Zero-DCE%20%E5%AF%B9%E6%AF%94%E5%9B%BE.png)
+
 ## 结果（15 对，均值 ± 样本标准差，中位数）
 
 | 方法 | PSNR (dB) ↑ | SSIM ↑ |
@@ -13,7 +15,7 @@
 | Gamma 校正 γ=0.6（探索性扫描） | 10.671 ± 3.548（中位 9.764） | 0.477 ± 0.144（中位 0.488） |
 | **Zero-DCE（官方预训练权重）** | **14.861 ± 4.422（中位 13.848）** | **0.563 ± 0.129（中位 0.600）** |
 
-逐图结果见 `results/per_image.csv`，汇总见 `results/summary.json`，四联对比图（低光输入 / Gamma 0.4 / Zero-DCE / 正常光参考）见 `results/comparison.png`。
+逐图结果见 `results/per_image.csv`，汇总见 `results/summary.json`，四联对比图（低光输入 / Gamma 0.4 / Zero-DCE / 正常光参考）见上图及 `results/Zero-DCE 对比图.png`。
 
 ### 如实结论
 
