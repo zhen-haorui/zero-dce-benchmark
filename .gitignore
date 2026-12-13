@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+weights/
+*.pth
+.DS_Store
