@@ -21,31 +21,37 @@
 
 - Zero-DCE 相对原始输入大幅提升：PSNR +7.09 dB、SSIM +0.371，15 张图逐图全部优于输入。
 - Zero-DCE 相对预先设定的 Gamma 0.4 基线**并不占优**：PSNR 仅高 0.27 dB（逐图 8/15 胜），SSIM 低 0.059（逐图仅 1/15 胜）。不能宣称“显著优于传统方法”。
-- 探索性扫描中 γ=0.3 的 Gamma 在本测试集上指标更高，但参数是在看过测试集后比较的，属于事后调参，不能当作公平结论；它说明 LOL Eval15 的正常光参考整体偏亮，强提亮在 PSNR 上占便宜。
-- Zero-DCE 的价值不在本测试集的 PSNR/SSIM，而在于：零参考训练（不需要配对的正常光图像监督）、逐像素自适应曲线（同一张图不同区域提亮程度不同）、模型仅约 7.9 万参数。对比图里也能看到它比 Gamma 的色彩和对比度更自然，但亮度恢复仍不及正常光参考。
-- 实测值与文献报道的 Zero-DCE 在 LOL 测试集约 PSNR 14.86 dB / SSIM 0.559 高度接近（SSIM 的小差异来自实现细节），可作为实现正确性的交叉校验。
+- 探索性扫描中 γ=0.3 的 Gamma 在本测试集上指标更高，但参数是在看过测试集后比较的，属于事后调参，不能当作公平结论；若要报告经过调优的 Gamma 基线，应先在独立验证集上选 γ，再固定参数跑 Eval15。
+- Zero-DCE 的价值不在本测试集的 PSNR/SSIM，而在于：零参考训练（不需要配对的正常光图像监督）、逐像素自适应曲线（同一张图不同区域提亮程度不同）、模型仅约 7.9 万参数。示例图可用于定性对照；本实验没有做盲评，不能据此宣称主观画质更好。
 
 ### 推理耗时
 
-600×400 图片、CPU、PyTorch 4 线程、预热 3 次后逐张计时 15 张：均值 **0.996 s/张**，中位数 0.977 s/张，范围 0.817–1.217 s/张。环境为共享云端 CPU（Python 3.12.3、torch 2.5.1+cpu、Linux x86_64、4 核），该耗时只代表此环境，不代表普通桌面 CPU 或 GPU 性能；Zero-DCE 本身是轻量模型，换到独显或更强 CPU 上会快很多。
+600×400 图片、CPU、PyTorch 4 线程、预热 3 次后逐张计时 15 张：均值 **0.996 s/张**，中位数 0.977 s/张，范围 0.817–1.217 s/张。环境为共享云端 CPU（Python 3.12.3、torch 2.5.1+cpu、Linux x86_64、4 核），历史计时包括模型前向和输出转为 NumPy，不包括输入转换与指标计算。新脚本另外报告纯模型前向耗时；不同机器的耗时不可直接比较。
 
 ## 方法
 
-- **数据**：LOL-v1 Eval15，low/high 各 15 张，文件名一一对应，全部 600×400 RGB。来源为 Hugging Face 镜像 `Erik-369/LOL` 的 `eval15` 目录：https://huggingface.co/datasets/Erik-369/LOL/tree/main/eval15
+- **数据**：LOL-v1 Eval15，low/high 各 15 张，文件名一一对应，全部 600×400 RGB。来源为 [固定版本的 Hugging Face 镜像](https://huggingface.co/datasets/Erik-369/LOL/tree/3bd7873b561a54aaf4cc6d30ff4b0a7f9085461c/eval15)；每个文件的 SHA256 见 `eval15.sha256`。
 - **权重**：官方仓库 https://github.com/Li-Chongyi/Zero-DCE 在 commit `e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd` 下的 `Zero-DCE_code/snapshots/Epoch99.pth`（320,017 字节，SHA256 `a4395acb874f320375d9704997cef874eaaaaa26a1777ceb29a92b70f74c3612`）。
-- **实现**：不运行官方仓库代码。DCE-Net 结构按论文（Guo et al., CVPR 2020）在 `scripts/evaluate.py` 中自写：7 层 3×3 卷积、32 通道、对称跳跃拼接、tanh 输出 24 张逐像素参数图、8 轮曲线迭代 `I ← I + r·(I² − I)`。权重以 `torch.load(..., weights_only=True)` 安全加载，state_dict 共 14 个键，与自写结构键名和形状完全匹配（strict 加载成功），模型参数量 79,416。
+- **实现**：不运行官方仓库代码。DCE-Net 结构按论文（Guo et al., CVPR 2020）在 `scripts/evaluate.py` 中自写：7 层 3×3 卷积、32 通道、对称跳跃拼接、tanh 输出 24 张逐像素参数图、8 轮曲线迭代 `I ← I + r·(I² − I)`。权重以 `torch.load(..., weights_only=True)` 加载已通过 SHA256 校验的权重，state_dict 共 14 个键，与自写结构键名和形状完全匹配（strict 加载成功），模型参数量 79,416。
 - **指标**：scikit-image 的 PSNR / SSIM，`data_range=1.0`、`channel_axis=-1`，在 RGB float [0, 1] 数组上计算，参考为配对的正常光图片；输出在算指标前裁剪到 [0, 1]。
 - **Gamma 基线**：`I^γ`，I 归一化到 [0, 1]。γ=0.4 为实验前设定的主基线；γ=0.3/0.5/0.6 为探索性扫描，单独标注。
 
 ## 复跑
 
+使用 Python 3.12。Linux 上安装 PyTorch 官方 CPU 版，再单独安装 PyPI 依赖：
+
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python scripts/evaluate.py --download
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt
+.venv/bin/python scripts/evaluate.py --download --threads 4
 ```
 
-`--download` 会自动下载 Eval15 图片和官方权重（已存在则跳过）。脚本输出 `results/per_image.csv`、`results/summary.json` 和 `results/comparison.png`。注意：数据集图片和权重不随本目录分发，复跑时按上述来源下载。
+Windows 可先用 `py -3.12 -m venv .venv`，然后把上述命令的解释器换成 `.venv\Scripts\python.exe`。
+
+`--download` 下载缺失的 Eval15 图片和官方权重，运行前对已缓存文件也重新计算 SHA256。默认输出到 `results/rerun/`，不会覆盖仓库保留的历史结果；可通过 `--out-dir` 自选输出路径。重跑输出包括逐图 CSV、汇总 JSON 和四联对比图。新汇总用未经四舍五入的逐图分数计算指标，并报告与主基线 γ=0.4 的逐图差值均值及胜负数。CPU 耗时受硬件影响，不预期与历史值吻合。
+
+运行本地回归测试（无需下载数据集或权重）：`.venv/bin/python -m unittest discover -s tests -v`。
 
 ## 许可证与使用范围
 
@@ -54,7 +60,7 @@ Zero-DCE 官方仓库声明代码与权重仅供学术研究、非商业使用�
 ## 局限性
 
 - Eval15 只有 15 对图片，样本量小，均值受个别图片影响大，结论不能推广到其他低光场景；标准差也如实报告了这一点。
-- PSNR/SSIM 衡量的是与正常光参考的像素/结构接近程度，不完全代表视觉质量：提亮过头可能抬高 PSNR 却让画面发灰，Zero-DCE 的色彩自然度优势在这两个指标上体现不出来。
+- PSNR/SSIM 衡量的是与正常光参考的像素/结构接近程度，不完全代表视觉质量：提亮过头可能抬高 PSNR 却让画面发灰，这些指标不能判定色彩自然度。
 - Gamma 参数扫描是在测试集上事后比较的（探索性），γ=0.3 的优势可能过拟合这 15 张图。
 - 本评测使用官方预训练权重做推理复现，未重新训练；Zero-DCE 的零参考训练过程（空间一致性、曝光控制、颜色恒常、光照平滑四项损失）不在本次实测范围内。
 - CPU 耗时来自共享云端环境，绝对值参考意义有限。

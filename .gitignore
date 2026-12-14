@@ -5,3 +5,5 @@ data/
 weights/
 *.pth
 .DS_Store
+
+/results/rerun/
